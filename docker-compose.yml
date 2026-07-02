@@ -1,0 +1,39 @@
+# ============================================================
+# Mem0 MCP Server — Docker Compose 部署
+#
+# 使用方式:
+#   stdio 模式（推荐）: TRAE 直接启动容器，无需端口暴露
+#     docker run --rm -i \
+#       -v mem0-mcp_mem0_data:/app/data \
+#       --env-file .env \
+#       mem0-mcp
+#
+#   SSE 模式: docker compose up -d
+# ============================================================
+
+services:
+  mem0-mcp:
+    build: .
+    container_name: mem0-mcp
+    # stdio 模式不需要 ports
+    # ports:
+    #   - "${MCP_PORT:-8050}:8050"
+    environment:
+      - MCP_TRANSPORT=${MCP_TRANSPORT:-stdio}
+      - MCP_HOST=${MCP_HOST:-0.0.0.0}
+      - MCP_PORT=${MCP_PORT:-8050}
+      - MEM0_LLM_PROVIDER=${MEM0_LLM_PROVIDER:-openai}
+      - MEM0_LLM_MODEL=${MEM0_LLM_MODEL:-gpt-4o-mini}
+      - MEM0_LLM_API_KEY=${MEM0_LLM_API_KEY}
+      - MEM0_LLM_BASE_URL=${MEM0_LLM_BASE_URL:-}
+      - MEM0_EMBED_PROVIDER=${MEM0_EMBED_PROVIDER:-openai}
+      - MEM0_EMBED_MODEL=${MEM0_EMBED_MODEL:-text-embedding-3-small}
+      - MEM0_EMBED_API_KEY=${MEM0_EMBED_API_KEY:-}
+      - MEM0_EMBED_BASE_URL=${MEM0_EMBED_BASE_URL:-}
+      - MEM0_CHROMA_PATH=${MEM0_CHROMA_PATH:-/app/data/chroma_db}
+    volumes:
+      - mem0_data:/app/data
+
+volumes:
+  mem0_data:
+    driver: local
