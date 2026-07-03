@@ -56,7 +56,7 @@ docker build -t mem0-mcp .
 
 | 组件 | 提供商 | 模型 | 端点 |
 |------|--------|------|------|
-| LLM | openai | deepseek-v4-pro | im.rainplay.cn:25771 |
+| LLM | openai | deepseek-v4-pro | 你的地址 |
 | Embedding | openai | BAAI/bge-m3 | api.siliconflow.cn |
 
 修改 LLM 配置：编辑 `.env` 文件即可，无需重启任何服务。
