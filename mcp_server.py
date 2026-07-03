@@ -3,11 +3,15 @@
 Mem0 MCP Server — 为 TRAE / AI 编程助手提供长期记忆能力
 支持 Mem0 原生三层记忆：User（用户级）/ Session（会话级）/ Agent（智能体级）
 通过 MCP 协议暴露 save_memory / search_memories / get_all_memories / delete_memory 四个工具
+
+兼容 Mem0 v2.0 API（返回格式为 {"results": [...]}）
 """
 
 import os
+import sys
 import json
 import logging
+import traceback
 from typing import Any
 
 from mcp.server import Server
@@ -19,7 +23,11 @@ from mem0 import Memory
 # ---------------------------------------------------------------------------
 # 日志
 # ---------------------------------------------------------------------------
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
+    stream=sys.stderr,  # 输出到 stderr 避免干扰 stdio 协议
+)
 logger = logging.getLogger("mem0-mcp")
 
 # ---------------------------------------------------------------------------
@@ -224,6 +232,13 @@ def _build_filters(arguments: dict) -> dict:
     return filters
 
 
+def _unwrap_v2_results(data: Any) -> Any:
+    """兼容 Mem0 v2.0 API：自动从 {"results": [...]} 中提取列表"""
+    if isinstance(data, dict) and "results" in data:
+        return data["results"]
+    return data
+
+
 @server.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     try:
@@ -237,33 +252,46 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             if run_id:
                 kwargs["run_id"] = run_id
 
+            logger.info(f"save_memory: user={user_id}, agent={agent_id}, run={run_id}")
             result = memory.add(content, **kwargs)
+            # v2.0 返回 {"results": [...]}，提取为列表
+            result = _unwrap_v2_results(result)
             scope = f"session={run_id}" if run_id else f"user={user_id}"
-            logger.info(f"Saved memory [{scope}] agent={agent_id}")
+            logger.info(f"Saved memory [{scope}] agent={agent_id}: {len(result) if isinstance(result, list) else 1} entries")
             return [TextContent(type="text", text=json.dumps(result, ensure_ascii=False, indent=2))]
 
         elif name == "search_memories":
             query = arguments["query"]
             top_k = arguments.get("top_k", 5)
             filters = _build_filters(arguments)
+            logger.info(f"search_memories: query='{query[:50]}', filters={filters}, top_k={top_k}")
             results = memory.search(query, filters=filters, limit=top_k)
+            results = _unwrap_v2_results(results)
+            logger.info(f"search_memories: found {len(results) if isinstance(results, list) else '?'} results")
             return [TextContent(type="text", text=json.dumps(results, ensure_ascii=False, indent=2))]
 
         elif name == "get_all_memories":
             filters = _build_filters(arguments)
+            logger.info(f"get_all_memories: filters={filters}")
             results = memory.get_all(filters=filters)
+            results = _unwrap_v2_results(results)
+            logger.info(f"get_all_memories: found {len(results) if isinstance(results, list) else '?'} results")
             return [TextContent(type="text", text=json.dumps(results, ensure_ascii=False, indent=2))]
 
         elif name == "delete_memory":
             memory_id = arguments["memory_id"]
+            logger.info(f"delete_memory: id={memory_id}")
             memory.delete(memory_id)
+            logger.info(f"delete_memory: deleted {memory_id}")
             return [TextContent(type="text", text=json.dumps({"status": "deleted", "memory_id": memory_id}))]
 
         else:
+            logger.warning(f"Unknown tool: {name}")
             return [TextContent(type="text", text=f"Unknown tool: {name}")]
 
     except Exception as e:
-        logger.error(f"Error in tool '{name}': {e}")
+        logger.error(f"Error in tool '{name}': {type(e).__name__}: {e}")
+        logger.error(f"Traceback:\n{traceback.format_exc()}")
         return [TextContent(type="text", text=json.dumps({"error": str(e)}))]
 
 
